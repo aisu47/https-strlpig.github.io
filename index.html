@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
+    <meta name="description" content="免费做 IG 同款连拍胶卷照片：选几张照片，胶卷可拖动、倾斜、缩放，背景全景或半幅可选，生成高清图保存到相册。照片只在手机本地处理，不上传。" />
+    <meta name="theme-color" content="#fff7f9" />
     <link rel="icon" href="data:," />
     <title>连拍胶卷照片生成器</title>
     <style>
@@ -49,9 +51,18 @@
       .layout { display: grid; grid-template-columns: minmax(0, 470px) minmax(0, 1fr); gap: 26px; align-items: start; }
       .stage { position: sticky; top: 14px; }
       .canvas-box {
+        position: relative;
         background: #fff; border-radius: 18px; padding: 10px;
         box-shadow: 0 18px 44px rgba(190, 110, 145, .20), 0 2px 8px rgba(190,110,145,.10);
       }
+      .angle-badge {
+        position: absolute; left: 50%; top: 22px; transform: translateX(-50%) translateY(-6px);
+        background: rgba(58,36,47,.88); color: #fff; font-size: 14px; font-weight: 600;
+        padding: 7px 16px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+        opacity: 0; transition: opacity .18s, transform .18s; z-index: 5;
+        font-variant-numeric: tabular-nums;
+      }
+      .angle-badge.show { opacity: 1; transform: translateX(-50%) translateY(0); }
       canvas#preview {
         display: block; width: 100%; height: auto; border-radius: 10px;
         touch-action: none; cursor: grab; background: #dfeaf5;
@@ -97,6 +108,7 @@
       }
       .chip.on { background: #ff7fab; border-color: #ff7fab; color: #fff; }
       .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .seg.two-by-two { grid-template-columns: 1fr 1fr; }
       .seg button {
         min-height: 48px; border-radius: 13px; border: 1.5px solid #f0d3df; background: #fff;
         color: #7a5566; font-size: 14.5px; font-weight: 600; padding: 8px 6px; line-height: 1.35;
@@ -104,6 +116,9 @@
       .seg button small { display: block; font-size: 11.5px; font-weight: 400; color: #b08d9c; }
       .seg button.on { background: #fff0f5; border-color: #ff7fab; color: #d13d72; }
       .seg button.on small { color: #e08cae; }
+      [hidden] { display: none !important; }
+      .seg-label { font-size: 13.5px; color: #6d4c5b; margin: 16px 0 8px; font-weight: 600; }
+      .strip-chips { margin: 12px 0 2px; }
       .slider-row { display: grid; grid-template-columns: 86px 1fr 44px; align-items: center; gap: 10px; padding: 5px 0; }
       .slider-row label { font-size: 13.5px; color: #6d4c5b; }
       .slider-row output { font-size: 12.5px; color: #b08d9c; text-align: right; font-variant-numeric: tabular-nums; }
@@ -224,7 +239,7 @@
     <div class="wrap">
       <header class="intro">
         <h1>连拍胶卷照片</h1>
-        <p id="introText">选三张照片，拼成一条半透明胶卷的样子。<br />照片只在你的浏览器里处理，不会上传到任何服务器。</p>
+        <p id="introText">背景可以全景铺满，也可以半幅清晰；胶卷能拖着走、倾斜、放大缩小，还能加第二条叠放。<br />照片只在你的浏览器里处理，不会上传到任何服务器。</p>
         <div class="tpl-switch" role="group" aria-label="选择模板">
           <button type="button" id="tplFilm" class="on" aria-pressed="true">
             <span class="tpl-ico film" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -240,9 +255,10 @@
       <div class="layout">
         <section class="stage" aria-label="预览">
           <div class="canvas-box">
-            <canvas id="preview" width="1080" height="1350" aria-label="成图预览，点照片可换图，拖动可调整位置"></canvas>
+            <canvas id="preview" width="1080" height="1350" aria-label="成图预览，点照片可换图，拖动可调整位置，双指捏合可缩放胶卷，拧动可倾斜胶卷"></canvas>
+            <div class="angle-badge" id="angleBadge" aria-hidden="true">不倾斜</div>
           </div>
-          <p class="stage-hint">点照片换图 · 拖动挪位置 · 双指捏合缩放</p>
+          <p class="stage-hint" id="stageHint">点照片换图 · 按住胶卷拖动挪位置 · 双指捏合缩放、拧动倾斜胶卷</p>
         </section>
 
         <section class="panel" aria-label="操作区">
@@ -281,7 +297,47 @@
               <button type="button" id="ratio45" class="on">4:5<small>发帖子 · 1080×1350</small></button>
               <button type="button" id="ratio916">9:16<small>限时动态 / 壁纸 · 1080×1920</small></button>
             </div>
-            <div style="height:10px"></div>
+            <p class="seg-label">背景样子</p>
+            <div class="seg" role="group" aria-label="背景样子">
+              <button type="button" id="bgFull" class="on">全景背景<small>整张铺满 · 像海边雪原那种</small></button>
+              <button type="button" id="bgHalf">半幅清晰<small>中间清晰 · 上下模糊</small></button>
+            </div>
+            <p class="seg-label">胶卷条数</p>
+            <div class="seg" role="group" aria-label="胶卷条数">
+              <button type="button" id="stripOne" class="on">一条胶卷<small>三张照片</small></button>
+              <button type="button" id="stripTwo">两条胶卷<small>倾斜叠放 · 共六张</small></button>
+            </div>
+            <p class="seg-label">在预览上拖动时</p>
+            <div class="seg two-by-two" role="group" aria-label="拖动方式">
+              <button type="button" id="dragStrip" class="on">移动胶卷<small>拖到想要的位置</small></button>
+              <button type="button" id="dragRotate">手动倾斜<small>按住胶卷绕着转</small></button>
+              <button type="button" id="dragScale">手动缩放<small>往外拉放大 · 往里推缩小</small></button>
+              <button type="button" id="dragPhoto">调照片位置<small>框里挪一挪</small></button>
+            </div>
+            <div class="chips strip-chips" id="stripChips" role="group" aria-label="选择要调整的胶卷" hidden>
+              <button type="button" class="chip on" id="stripChip0">胶卷一</button>
+              <button type="button" class="chip" id="stripChip1">胶卷二</button>
+            </div>
+            <div class="slider-row">
+              <label for="stripX">胶卷左右位置</label>
+              <input type="range" id="stripX" min="-38" max="38" step="0.5" value="0" />
+              <output id="stripXOut">居中</output>
+            </div>
+            <div class="slider-row">
+              <label for="stripY">胶卷上下位置</label>
+              <input type="range" id="stripY" min="-30" max="30" step="0.5" value="0" />
+              <output id="stripYOut">居中</output>
+            </div>
+            <div class="slider-row">
+              <label for="stripRot">倾斜细调</label>
+              <input type="range" id="stripRot" min="-45" max="45" step="0.5" value="0" />
+              <output id="stripRotOut">不倾斜</output>
+            </div>
+            <div class="slider-row">
+              <label for="stripScale">胶卷大小</label>
+              <input type="range" id="stripScale" min="45" max="140" step="1" value="100" />
+              <output id="stripScaleOut">100%</output>
+            </div>
             <div class="slider-row">
               <label for="filmW">胶卷宽度</label>
               <input type="range" id="filmW" min="26" max="48" step="0.5" value="34" />
@@ -292,20 +348,22 @@
               <input type="range" id="filmA" min="0" max="90" step="1" value="58" />
               <output id="filmAOut">58%</output>
             </div>
-            <div class="slider-row">
-              <label for="blur">背景模糊</label>
-              <input type="range" id="blur" min="0" max="60" step="1" value="26" />
-              <output id="blurOut">26</output>
-            </div>
-            <div class="slider-row">
-              <label for="clearH">清晰区高度</label>
-              <input type="range" id="clearH" min="26" max="100" step="1" value="54" />
-              <output id="clearHOut">54%</output>
-            </div>
-            <div class="slider-row">
-              <label for="clearY">清晰区位置</label>
-              <input type="range" id="clearY" min="-22" max="22" step="0.5" value="0" />
-              <output id="clearYOut">居中</output>
+            <div id="halfBgControls" hidden>
+              <div class="slider-row">
+                <label for="blur">背景模糊</label>
+                <input type="range" id="blur" min="0" max="60" step="1" value="26" />
+                <output id="blurOut">26</output>
+              </div>
+              <div class="slider-row">
+                <label for="clearH">清晰区高度</label>
+                <input type="range" id="clearH" min="26" max="100" step="1" value="54" />
+                <output id="clearHOut">54%</output>
+              </div>
+              <div class="slider-row">
+                <label for="clearY">清晰区位置</label>
+                <input type="range" id="clearY" min="-22" max="22" step="0.5" value="0" />
+                <output id="clearYOut">居中</output>
+              </div>
             </div>
           </div>
 
@@ -574,6 +632,64 @@
           return c;
         }
 
+        function portraitCrop(src, xRatio) {
+          var h = src.height, w = Math.round(h * 0.85);
+          if (w > src.width) { w = src.width; h = Math.round(w / 0.85); }
+          var c = makeCanvas(w, h);
+          var sx = Math.min(src.width - w, Math.max(0, Math.round(src.width * xRatio)));
+          var sy = Math.min(src.height - h, Math.max(0, Math.round((src.height - h) / 2)));
+          c.getContext("2d").drawImage(src, sx, sy, w, h, 0, 0, w, h);
+          return c;
+        }
+        function sampleSnow() {
+          var w = 1200, h = 1420, c = makeCanvas(w, h), x = c.getContext("2d");
+          var sky = x.createLinearGradient(0, 0, 0, h * 0.58);
+          sky.addColorStop(0, "#6f9fd6"); sky.addColorStop(0.55, "#c9a8cf"); sky.addColorStop(1, "#f7c9d4");
+          x.fillStyle = sky; x.fillRect(0, 0, w, h);
+          sunGlow(x, w * 0.3, h * 0.5, 380, "rgba(255,205,190,0.9)", "rgba(255,205,190,0)");
+          ridge(x, w, h * 0.6, 60, 3.1, "rgba(120,130,180,0.55)");
+          var snow = x.createLinearGradient(0, h * 0.58, 0, h);
+          snow.addColorStop(0, "#f4eef7"); snow.addColorStop(0.4, "#dbe7f5"); snow.addColorStop(1, "#a9c2e2");
+          x.fillStyle = snow; x.fillRect(0, h * 0.58, w, h * 0.42);
+          for (var i = 0; i < 240; i++) {
+            x.fillStyle = "rgba(255,255,255," + (0.35 + Math.random() * 0.6) + ")";
+            x.fillRect(Math.random() * w, h * 0.6 + Math.random() * h * 0.38, 3, 3);
+          }
+          for (var j = 0; j < 14; j++) {
+            pine(x, Math.random() * w, h * 0.6 + Math.random() * 40, 0.55 + Math.random() * 0.7, "#3d5578");
+          }
+          grain(x, w, h, 350, 0.05);
+          return c;
+        }
+        function sampleSea() {
+          var w = 1200, h = 1420, c = makeCanvas(w, h), x = c.getContext("2d");
+          var sky = x.createLinearGradient(0, 0, 0, h * 0.42);
+          sky.addColorStop(0, "#a8cfe8"); sky.addColorStop(1, "#e8f3f8");
+          x.fillStyle = sky; x.fillRect(0, 0, w, h);
+          sunGlow(x, w * 0.72, h * 0.16, 300, "rgba(255,250,220,0.9)", "rgba(255,250,220,0)");
+          var sea = x.createLinearGradient(0, h * 0.42, 0, h);
+          sea.addColorStop(0, "#5d93b5"); sea.addColorStop(0.45, "#3f8fa8"); sea.addColorStop(1, "#2c6b84");
+          x.fillStyle = sea; x.fillRect(0, h * 0.42, w, h * 0.58);
+          for (var i = 0; i < 150; i++) {
+            var ly = h * 0.45 + Math.random() * h * 0.5;
+            x.fillStyle = "rgba(255,255,255," + (0.14 + Math.random() * 0.4) + ")";
+            x.fillRect(Math.random() * w, ly, 26 + Math.random() * 120, 3.5);
+          }
+          x.fillStyle = "#2b3542";
+          [[0.08, 0.94, 300, 120], [0.3, 0.985, 380, 130], [0.78, 0.96, 340, 120], [0.97, 0.99, 300, 110]].forEach(function (r) {
+            x.beginPath();
+            x.ellipse(w * r[0], h * r[1], r[2] / 2, r[3] / 2, 0, 0, 7);
+            x.fill();
+          });
+          x.fillStyle = "rgba(255,255,255,0.75)";
+          for (var k = 0; k < 60; k++) {
+            x.fillRect(Math.random() * w, h * 0.86 + Math.random() * h * 0.12, 20 + Math.random() * 70, 4);
+          }
+          birds(x, [[300, 220], [430, 160]], "rgba(50,80,110,0.7)", 0.9);
+          grain(x, w, h, 350, 0.05);
+          return c;
+        }
+
         /* 双图模板示例：夜景大背景 + 两张横图 */
         function cropLandscape(src, yRatio) {
           var w = src.width, h = Math.round(w * 0.7);
@@ -616,12 +732,25 @@
         }
 
         /* ---------- 状态 ---------- */
-        var SLOT_DEFS = [
-          { id: "bg", name: "背景图" },
-          { id: "top", name: "胶卷 · 上" },
-          { id: "mid", name: "胶卷 · 中" },
-          { id: "bottom", name: "胶卷 · 下" }
-        ];
+        function filmDefs() {
+          if (state.stripCount === 2) {
+            return [
+              { id: "bg", name: "背景图" },
+              { id: "top", name: "胶卷一 · 上" },
+              { id: "mid", name: "胶卷一 · 中" },
+              { id: "bottom", name: "胶卷一 · 下" },
+              { id: "top2", name: "胶卷二 · 上" },
+              { id: "mid2", name: "胶卷二 · 中" },
+              { id: "bottom2", name: "胶卷二 · 下" }
+            ];
+          }
+          return [
+            { id: "bg", name: "背景图" },
+            { id: "top", name: "胶卷 · 上" },
+            { id: "mid", name: "胶卷 · 中" },
+            { id: "bottom", name: "胶卷 · 下" }
+          ];
+        }
         var DUO_SLOT_DEFS = [
           { id: "dbg", name: "背景图" },
           { id: "dup", name: "上图" },
@@ -631,6 +760,12 @@
         var DUO_DEFAULTS = { upW: 50, downW: 68, gap: 1.8, y: 0 };
         var state = {
           template: "film",
+          bgMode: "full",
+          stripCount: 1,
+          stripSel: 0,
+          dragMode: "strip",
+          singleStrip: { x: 0, y: 0, rot: 0, scale: 1 },
+          doubleStrips: [{ x: -16, y: 3, rot: 8, scale: 1 }, { x: 16, y: -3, rot: 8, scale: 1 }],
           duo: { upW: DUO_DEFAULTS.upW, downW: DUO_DEFAULTS.downW, gap: DUO_DEFAULTS.gap, y: DUO_DEFAULTS.y },
           ratio: "4:5",
           filmW: DEFAULTS.filmW,
@@ -649,6 +784,9 @@
           state.slots.top = freshSlot(sampleTop());
           state.slots.mid = freshSlot(sampleMid());
           state.slots.bottom = freshSlot(sampleBottom());
+          state.slots.top2 = freshSlot(sampleSnow());
+          state.slots.mid2 = freshSlot(sampleSea());
+          state.slots.bottom2 = freshSlot(portraitCrop(sampleNight(), 0.6));
         }
         function loadDuoSamples() {
           state.slots.dbg = freshSlot(sampleNight());
@@ -657,7 +795,17 @@
         }
         loadSamples();
         loadDuoSamples();
-        function curDefs() { return state.template === "duo" ? DUO_SLOT_DEFS : SLOT_DEFS; }
+        function curDefs() { return state.template === "duo" ? DUO_SLOT_DEFS : filmDefs(); }
+        function currentStrips() {
+          return state.stripCount === 2 ? state.doubleStrips : [state.singleStrip];
+        }
+        function currentStrip() {
+          var arr = currentStrips();
+          return arr[Math.min(state.stripSel, arr.length - 1)];
+        }
+        function stripIds(i) {
+          return i === 0 ? ["top", "mid", "bottom"] : ["top2", "mid2", "bottom2"];
+        }
 
         var canvas = document.getElementById("preview");
         var ctx = canvas.getContext("2d");
@@ -671,23 +819,37 @@
           var clearHpx = H * state.clearH / 100;
           var clearCy = H / 2 + H * state.clearY / 100;
           var clear = { x: 0, y: clearCy - clearHpx / 2, w: W, h: clearHpx };
-          var fw = W * state.filmW / 100;
-          var stripH = H * (state.ratio === "4:5" ? 0.905 : 0.845);
-          var strip = { x: (W - fw) / 2, y: (H - stripH) / 2, w: fw, h: stripH };
-          var padX = fw * 0.075;
-          var padY = Math.max(24, fw * 0.082);
-          var gap = Math.max(16, fw * 0.06);
-          var frameW = fw - padX * 2;
-          var frameH = (stripH - padY * 2 - gap * 2) / 3;
-          var frames = [];
-          for (var i = 0; i < 3; i++) {
-            frames.push({
-              x: strip.x + padX,
-              y: strip.y + padY + i * (frameH + gap),
-              w: frameW, h: frameH
-            });
-          }
-          return { W: W, H: H, clear: clear, strip: strip, frames: frames };
+          var baseFw = W * state.filmW / 100;
+          var baseStripH = state.stripCount === 2
+            ? H * (state.ratio === "4:5" ? 0.78 : 0.66)
+            : H * (state.ratio === "4:5" ? 0.905 : 0.845);
+          var strips = currentStrips().map(function (t, idx) {
+            /* 每条胶卷独立缩放：宽高一起变，照片框跟着等比放大缩小 */
+            var sc = t.scale || 1;
+            var fw = baseFw * sc;
+            var stripH = baseStripH * sc;
+            var padX = fw * 0.075;
+            var padY = fw * 0.082;
+            var gap = fw * 0.06;
+            var frameW = fw - padX * 2;
+            var frameH = (stripH - padY * 2 - gap * 2) / 3;
+            var frames = [];
+            for (var i = 0; i < 3; i++) {
+              frames.push({
+                x: -frameW / 2,
+                y: -stripH / 2 + padY + i * (frameH + gap),
+                w: frameW, h: frameH
+              });
+            }
+            return {
+              cx: W / 2 + W * t.x / 100,
+              cy: H / 2 + H * t.y / 100,
+              rot: t.rot * Math.PI / 180,
+              scale: sc,
+              w: fw, h: stripH, frames: frames, ids: stripIds(idx)
+            };
+          });
+          return { W: W, H: H, clear: clear, strips: strips };
         }
 
         /* 双图叠放：背景铺满，上下两张横图按原比例、无边框贴放 */
@@ -845,6 +1007,44 @@
           scheduleExport();
         }
 
+        function drawStrip(c, st) {
+          var op = (100 - state.filmA) / 100;
+          c.save();
+          c.translate(st.cx, st.cy);
+          c.rotate(st.rot);
+          c.save();
+          c.shadowColor = "rgba(70,45,70,0.30)";
+          c.shadowBlur = 34 * st.scale;
+          c.shadowOffsetY = 10 * st.scale;
+          var g = c.createLinearGradient(0, -st.h / 2, 0, st.h / 2);
+          g.addColorStop(0, "rgba(255,255,255," + Math.min(1, op * 1.15) + ")");
+          g.addColorStop(0.5, "rgba(255,238,244," + op + ")");
+          g.addColorStop(1, "rgba(255,216,230," + Math.min(1, op * 1.1) + ")");
+          c.fillStyle = g;
+          roundRectPath(c, -st.w / 2, -st.h / 2, st.w, st.h, 5);
+          c.fill();
+          c.restore();
+          c.strokeStyle = "rgba(255,255,255,0.9)";
+          c.lineWidth = 2.5 * st.scale;
+          roundRectPath(c, -st.w / 2 + 1, -st.h / 2 + 1, st.w - 2, st.h - 2, 5);
+          c.stroke();
+          var shine = c.createLinearGradient(-st.w / 2, 0, st.w / 2, 0);
+          shine.addColorStop(0, "rgba(255,255,255,0.20)");
+          shine.addColorStop(0.35, "rgba(255,255,255,0)");
+          shine.addColorStop(1, "rgba(255,255,255,0.10)");
+          c.fillStyle = shine;
+          roundRectPath(c, -st.w / 2, -st.h / 2, st.w, st.h, 5);
+          c.fill();
+          st.ids.forEach(function (id, i) {
+            var f = st.frames[i];
+            drawCover(c, state.slots[id].img, f, state.slots[id]);
+            c.strokeStyle = "rgba(60,40,55,0.10)";
+            c.lineWidth = 1.5;
+            c.strokeRect(f.x + 0.75, f.y + 0.75, f.w - 1.5, f.h - 1.5);
+          });
+          c.restore();
+        }
+
         function render() {
           if (state.template === "duo") { renderDuo(); return; }
           var L = layout();
@@ -853,54 +1053,18 @@
           }
           var c = ctx;
           c.clearRect(0, 0, L.W, L.H);
-
-          /* 1. 模糊填充底 */
-          drawBlurredBg(c, state.slots.bg.img, L.W, L.H, state.blur);
-
-          /* 2. 背景清晰区 */
-          drawCover(c, state.slots.bg.img, L.clear, state.slots.bg);
-          c.fillStyle = "rgba(255,255,255,0.35)";
-          c.fillRect(0, L.clear.y, L.W, 2);
-          c.fillRect(0, L.clear.y + L.clear.h - 2, L.W, 2);
-
-          /* 3. 半透明胶卷条 */
-          var op = (100 - state.filmA) / 100; /* 底的不透明度 */
-          c.save();
-          c.shadowColor = "rgba(70,45,70,0.30)";
-          c.shadowBlur = 34;
-          c.shadowOffsetY = 10;
-          var g = c.createLinearGradient(0, L.strip.y, 0, L.strip.y + L.strip.h);
-          g.addColorStop(0, "rgba(255,255,255," + (op * 1.15) + ")");
-          g.addColorStop(0.5, "rgba(255,238,244," + op + ")");
-          g.addColorStop(1, "rgba(255,216,230," + (op * 1.1) + ")");
-          c.fillStyle = g;
-          roundRectPath(c, L.strip.x, L.strip.y, L.strip.w, L.strip.h, 5);
-          c.fill();
-          c.restore();
-          c.strokeStyle = "rgba(255,255,255,0.9)";
-          c.lineWidth = 2.5;
-          roundRectPath(c, L.strip.x + 1, L.strip.y + 1, L.strip.w - 2, L.strip.h - 2, 5);
-          c.stroke();
-          /* 玻璃高光 */
-          var shine = c.createLinearGradient(L.strip.x, 0, L.strip.x + L.strip.w, 0);
-          shine.addColorStop(0, "rgba(255,255,255,0.20)");
-          shine.addColorStop(0.35, "rgba(255,255,255,0)");
-          shine.addColorStop(1, "rgba(255,255,255,0.10)");
-          c.fillStyle = shine;
-          roundRectPath(c, L.strip.x, L.strip.y, L.strip.w, L.strip.h, 5);
-          c.fill();
-
-          /* 4. 胶卷里的三张照片 */
-          var ids = ["top", "mid", "bottom"];
-          ids.forEach(function (id, i) {
-            var f = L.frames[i];
-            drawCover(c, state.slots[id].img, f, state.slots[id]);
-            c.strokeStyle = "rgba(60,40,55,0.10)";
-            c.lineWidth = 1.5;
-            c.strokeRect(f.x + 0.75, f.y + 0.75, f.w - 1.5, f.h - 1.5);
-          });
-
-          /* 5. 地点标签 */
+          if (state.bgMode === "full") {
+            /* 全景背景：整张铺满、清晰，没有模糊带 */
+            drawCover(c, state.slots.bg.img, { x: 0, y: 0, w: L.W, h: L.H }, state.slots.bg);
+          } else {
+            /* 半幅清晰：上下模糊填充，中间一条清晰区 */
+            drawBlurredBg(c, state.slots.bg.img, L.W, L.H, state.blur);
+            drawCover(c, state.slots.bg.img, L.clear, state.slots.bg);
+            c.fillStyle = "rgba(255,255,255,0.35)";
+            c.fillRect(0, L.clear.y, L.W, 2);
+            c.fillRect(0, L.clear.y + L.clear.h - 2, L.W, 2);
+          }
+          L.strips.forEach(function (st) { drawStrip(c, st); });
           drawLocationLabel(c, L.W, L.H);
           scheduleExport();
         }
@@ -999,6 +1163,23 @@
           function () { return state.clearY; },
           function (v) { state.clearY = v; });
 
+        var syncStripX = bindSlider("stripX", "stripXOut",
+          function (v) { return v === 0 ? "居中" : (v > 0 ? "右移 " : "左移 ") + Math.abs(Math.round(v)); },
+          function () { return currentStrip().x; },
+          function (v) { currentStrip().x = v; });
+        var syncStripY = bindSlider("stripY", "stripYOut",
+          function (v) { return v === 0 ? "居中" : (v > 0 ? "下移 " : "上移 ") + Math.abs(Math.round(v)); },
+          function () { return currentStrip().y; },
+          function (v) { currentStrip().y = v; });
+        var syncStripRot = bindSlider("stripRot", "stripRotOut",
+          function (v) { return v === 0 ? "不倾斜" : (Math.round(v * 10) / 10) + "°"; },
+          function () { return currentStrip().rot; },
+          function (v) { currentStrip().rot = v; });
+        var syncStripScale = bindSlider("stripScale", "stripScaleOut",
+          function (v) { return Math.round(v) + "%"; },
+          function () { return (currentStrip().scale || 1) * 100; },
+          function (v) { currentStrip().scale = v / 100; });
+        function syncStripSliders() { syncStripX(); syncStripY(); syncStripRot(); syncStripScale(); }
         var syncDuoUpW = bindSlider("duoUpW", "duoUpWOut",
           function (v) { return Math.round(v) + "%"; },
           function () { return state.duo.upW; },
@@ -1020,10 +1201,17 @@
         function syncAllSliders() {
           syncSlotSliders();
           syncFilmW(); syncFilmA(); syncBlur(); syncClearH(); syncClearY();
+          syncStripSliders();
           syncDuoUpW(); syncDuoDownW(); syncDuoGap(); syncDuoY();
         }
         function selectSlot(id) {
+          if (!slotBtns[id]) id = state.template === "duo" ? "dup" : "mid";
           state.selected = id;
+          if (state.template !== "duo") {
+            state.stripSel = state.stripCount === 2 && /2$/.test(id) ? 1 : 0;
+            syncStripChips();
+            syncStripSliders();
+          }
           curDefs().forEach(function (def) {
             slotBtns[def.id].classList.toggle("selected", def.id === id);
             chipBtns[def.id].classList.toggle("on", def.id === id);
@@ -1090,6 +1278,20 @@
           });
         });
 
+        function updatePickText() {
+          var sub = document.getElementById("pickSub");
+          var btn = document.getElementById("pickMulti");
+          if (state.template === "duo") {
+            sub.textContent = "一次选 3 张自动填好：第 1 张作背景，第 2 张放上面，第 3 张放下面。也可以在下面一张一张换。";
+            btn.textContent = "一次选 3 张照片";
+          } else if (state.stripCount === 2) {
+            sub.textContent = "一次选 6 张填满两条胶卷，背景会用胶卷一中间那张；选 7 张的话第 7 张作背景。也可以在下面一张一张换。";
+            btn.textContent = "一次选 6–7 张照片";
+          } else {
+            sub.textContent = "一次选 3 张自动填进胶卷，背景会用中间那张；选 4 张的话第 4 张作背景。也可以在下面一张一张换。";
+            btn.textContent = "一次选 3–4 张照片";
+          }
+        }
         document.getElementById("pickMulti").addEventListener("click", function () {
           fileMulti.value = "";
           fileMulti.click();
@@ -1097,11 +1299,13 @@
         fileMulti.addEventListener("change", function () {
           var files = Array.prototype.slice.call(fileMulti.files || []);
           if (!files.length) return;
-          if (files.length < 3) {
-            toast("选了 " + files.length + " 张，再多选几张凑满 3 张就好啦");
-            /* 不足 3 张也把已选的依次填进胶卷 */
+          var need = state.template === "duo" ? 3 : (state.stripCount === 2 ? 6 : 3);
+          if (files.length < need) {
+            toast("选了 " + files.length + " 张，再多选几张凑满 " + need + " 张就好啦");
+            /* 不足也把已选的依次填进去 */
           }
-          var jobs = files.slice(0, 4).map(loadFileImage);
+          var limit = state.template === "duo" ? 3 : (state.stripCount === 2 ? 7 : 4);
+          var jobs = files.slice(0, limit).map(loadFileImage);
           Promise.all(jobs).then(function (imgs) {
             if (state.template === "duo") {
               var dids = ["dbg", "dup", "ddown"];
@@ -1109,6 +1313,25 @@
                 state.slots[dids[i]] = freshSlot(img);
               });
               if (imgs.length >= 3) toast("填好啦：第 1 张作背景，上面一张、下面一张");
+              refreshThumbs();
+              selectSlot(state.selected);
+              render();
+              return;
+            }
+            if (state.stripCount === 2) {
+              var ids6 = ["top", "mid", "bottom", "top2", "mid2", "bottom2"];
+              imgs.slice(0, 6).forEach(function (img, i) {
+                state.slots[ids6[i]] = freshSlot(img);
+              });
+              if (imgs.length >= 7) {
+                state.slots.bg = freshSlot(imgs[6]);
+                toast("七张都填好啦，第 7 张作背景");
+              } else if (imgs.length >= 2) {
+                state.slots.bg = freshSlot(imgs[1]);
+                if (imgs.length >= 6) toast("两条胶卷都填好啦，背景用的是胶卷一中间那张，可以再单独换");
+              } else if (imgs.length === 1) {
+                state.slots.bg = freshSlot(imgs[0]);
+              }
               refreshThumbs();
               selectSlot(state.selected);
               render();
@@ -1136,20 +1359,36 @@
         });
 
         /* ---------- 预览上的点按 / 拖动 / 捏合 ---------- */
-        function hitSlot(px, py) {
+        function hitInfo(px, py) {
           if (state.template === "duo") {
             var D = duoLayout();
-            if (px >= D.up.x && px <= D.up.x + D.up.w && py >= D.up.y && py <= D.up.y + D.up.h) return "dup";
-            if (px >= D.down.x && px <= D.down.x + D.down.w && py >= D.down.y && py <= D.down.y + D.down.h) return "ddown";
-            return "dbg";
+            if (px >= D.up.x && px <= D.up.x + D.up.w && py >= D.up.y && py <= D.up.y + D.up.h)
+              return { id: "dup", strip: -1 };
+            if (px >= D.down.x && px <= D.down.x + D.down.w && py >= D.down.y && py <= D.down.y + D.down.h)
+              return { id: "ddown", strip: -1 };
+            return { id: "dbg", strip: -1 };
           }
           var L = layout();
-          var ids = ["top", "mid", "bottom"];
-          for (var i = 0; i < 3; i++) {
-            var f = L.frames[i];
-            if (px >= f.x && px <= f.x + f.w && py >= f.y && py <= f.y + f.h) return ids[i];
+          for (var si = L.strips.length - 1; si >= 0; si--) {
+            var st = L.strips[si];
+            var dx = px - st.cx, dy = py - st.cy;
+            var cos = Math.cos(st.rot), sin = Math.sin(st.rot);
+            var lx = dx * cos + dy * sin;
+            var ly = -dx * sin + dy * cos;
+            if (Math.abs(lx) <= st.w / 2 && Math.abs(ly) <= st.h / 2) {
+              for (var i = 0; i < 3; i++) {
+                var f = st.frames[i];
+                if (lx >= f.x && lx <= f.x + f.w && ly >= f.y && ly <= f.y + f.h)
+                  return { id: st.ids[i], strip: si };
+              }
+              return { id: null, strip: si };
+            }
           }
-          return "bg";
+          return { id: "bg", strip: -1 };
+        }
+        function hitSlot(px, py) {
+          var info = hitInfo(px, py);
+          return info.id || stripIds(info.strip)[1];
         }
         function frameRectFor(id) {
           if (state.template === "duo") {
@@ -1159,8 +1398,15 @@
             return { x: 0, y: 0, w: D.W, h: D.H };
           }
           var L = layout();
-          if (id === "bg") return L.clear;
-          return L.frames[["top", "mid", "bottom"].indexOf(id)];
+          if (id === "bg") {
+            return state.bgMode === "full"
+              ? { x: 0, y: 0, w: L.W, h: L.H } : L.clear;
+          }
+          for (var si = 0; si < L.strips.length; si++) {
+            var idx = L.strips[si].ids.indexOf(id);
+            if (idx >= 0) return L.strips[si].frames[idx];
+          }
+          return L.strips[0].frames[1];
         }
         function toCanvasCoords(e) {
           var r = canvas.getBoundingClientRect();
@@ -1172,26 +1418,119 @@
 
         var pointers = new Map();
         var drag = null; /* {id, startX, startY, origX, origY, moved, t} */
-        var pinch = null; /* {id, dist, zoom} */
+        var pinch = null; /* {id, dist, zoom, strip, angle, origRot} */
+
+        /* 手动倾斜：角度吸附到正的，范围 ±45°，转的时候在预览上显示角度 */
+        var angleBadge = document.getElementById("angleBadge");
+        var angleBadgeTimer = null;
+        function clampRot(v) {
+          v = Math.min(45, Math.max(-45, v));
+          if (Math.abs(v) < 1.2) v = 0; /* 接近正的就自动吸正 */
+          return Math.round(v * 10) / 10;
+        }
+        var SCALE_MIN = 0.45, SCALE_MAX = 1.4;
+        function clampScale(v) {
+          v = Math.min(SCALE_MAX, Math.max(SCALE_MIN, v));
+          if (Math.abs(v - 1) < 0.02) v = 1; /* 接近原大小就自动吸住 */
+          return Math.round(v * 1000) / 1000;
+        }
+        function showScale(scale) {
+          angleBadge.textContent = scale === 1
+            ? "原大小 100%"
+            : "胶卷大小 " + Math.round(scale * 100) + "%";
+          angleBadge.classList.add("show");
+          clearTimeout(angleBadgeTimer);
+        }
+        function showScaleAndAngle(t) {
+          angleBadge.textContent = "大小 " + Math.round(t.scale * 100) + "% · " +
+            (t.rot === 0 ? "正的" : "倾斜 " + (t.rot > 0 ? "↻ " : "↺ ") + Math.abs(t.rot).toFixed(1) + "°");
+          angleBadge.classList.add("show");
+          clearTimeout(angleBadgeTimer);
+        }
+        function showAngle(rot) {
+          angleBadge.textContent = rot === 0
+            ? "正的，不倾斜"
+            : "倾斜 " + (rot > 0 ? "↻ " : "↺ ") + Math.abs(rot).toFixed(1) + "°";
+          angleBadge.classList.add("show");
+          clearTimeout(angleBadgeTimer);
+        }
+        function hideAngleSoon() {
+          clearTimeout(angleBadgeTimer);
+          angleBadgeTimer = setTimeout(function () {
+            angleBadge.classList.remove("show");
+          }, 900);
+        }
+        function angleDeltaDeg(a, b) {
+          var d = (b - a) * 180 / Math.PI;
+          while (d > 180) d -= 360;
+          while (d < -180) d += 360;
+          return d;
+        }
 
         canvas.addEventListener("pointerdown", function (e) {
           canvas.setPointerCapture(e.pointerId);
           var p = toCanvasCoords(e);
           pointers.set(e.pointerId, p);
           if (pointers.size === 1) {
-            var id = hitSlot(p.x, p.y);
+            var info = hitInfo(p.x, p.y);
+            var id = info.id || stripIds(info.strip)[1];
             selectSlot(id);
+            if (info.strip >= 0) {
+              state.stripSel = info.strip;
+              syncStripChips();
+              syncStripSliders();
+            }
+            var moveStrip = state.template !== "duo" &&
+              state.dragMode === "strip" && info.strip >= 0;
+            var rotateStrip = state.template !== "duo" &&
+              state.dragMode === "rotate" && info.strip >= 0;
+            var scaleStrip = state.template !== "duo" &&
+              state.dragMode === "scale" && info.strip >= 0;
+            var stripGeom = info.strip >= 0 && state.template !== "duo"
+              ? layout().strips[info.strip] : null;
             drag = {
-              id: id, startX: p.x, startY: p.y,
-              origX: state.slots[id].x, origY: state.slots[id].y,
+              id: id, tapId: info.id, strip: info.strip,
+              mode: rotateStrip ? "rotate" : scaleStrip ? "scale" : moveStrip ? "strip" : "photo",
+              startX: p.x, startY: p.y,
+              origX: moveStrip ? currentStrips()[info.strip].x : state.slots[id].x,
+              origY: moveStrip ? currentStrips()[info.strip].y : state.slots[id].y,
+              origRot: info.strip >= 0 && state.template !== "duo"
+                ? currentStrips()[info.strip].rot : 0,
+              origScale: info.strip >= 0 && state.template !== "duo"
+                ? (currentStrips()[info.strip].scale || 1) : 1,
+              cx: stripGeom ? stripGeom.cx : 0,
+              cy: stripGeom ? stripGeom.cy : 0,
+              startAngle: stripGeom ? Math.atan2(p.y - stripGeom.cy, p.x - stripGeom.cx) : 0,
+              startDist: stripGeom
+                ? Math.hypot(p.x - stripGeom.cx, p.y - stripGeom.cy) : 0,
               moved: 0, t: Date.now()
             };
+            if (rotateStrip) showAngle(drag.origRot);
+            if (scaleStrip) showScale(drag.origScale);
           } else if (pointers.size === 2 && drag) {
             var pts = Array.from(pointers.values());
+            /* 双指捏合缩放胶卷、拧动倾斜胶卷：第一根手指按在胶卷上就调那条，
+               第一根在背景上、第二根落在胶卷上就调第二根那条。
+               「调照片位置」模式下双指只缩放框里的照片，不动胶卷。 */
+            var pinchStrip = -1;
+            if (state.template !== "duo" && state.dragMode !== "photo") {
+              pinchStrip = drag.strip;
+              if (pinchStrip < 0) pinchStrip = hitInfo(p.x, p.y).strip;
+            }
+            if (pinchStrip >= 0) {
+              state.stripSel = pinchStrip;
+              syncStripChips();
+              syncStripSliders();
+              showScaleAndAngle(currentStrips()[pinchStrip]);
+            }
             pinch = {
               id: drag.id,
               dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
-              zoom: state.slots[drag.id].zoom
+              zoom: state.slots[drag.id].zoom,
+              strip: pinchStrip,
+              angle: Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x),
+              origRot: pinchStrip >= 0 ? currentStrips()[pinchStrip].rot : 0,
+              origScale: pinchStrip >= 0 ? (currentStrips()[pinchStrip].scale || 1) : 1
             };
             drag.moved = 999; /* 捏合不算点按 */
           }
@@ -1203,18 +1542,61 @@
           if (pinch && pointers.size === 2) {
             var pts = Array.from(pointers.values());
             var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-            if (pinch.dist > 0) {
+            if (pinch.strip >= 0) {
+              /* 捏合的距离管大小，拧动的角度管倾斜，两样同时生效 */
+              var tPinch = currentStrips()[pinch.strip];
+              if (pinch.dist > 0) {
+                tPinch.scale = clampScale(pinch.origScale * d / pinch.dist);
+              }
+              var nowAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+              tPinch.rot = clampRot(pinch.origRot + angleDeltaDeg(pinch.angle, nowAngle));
+              syncStripScale();
+              syncStripRot();
+              showScaleAndAngle(tPinch);
+            } else if (pinch.dist > 0) {
               var z = pinch.zoom * d / pinch.dist;
               state.slots[pinch.id].zoom = Math.min(3, Math.max(1, z));
               syncZoom();
-              render();
             }
+            render();
             return;
           }
           if (!drag) return;
           var dx = p.x - drag.startX, dy = p.y - drag.startY;
           drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
-          if (drag.moved > 6) {
+          if (drag.moved > 6 && drag.mode === "rotate") {
+            var strip = currentStrips()[drag.strip];
+            if (drag.startDist > 90) {
+              /* 绕着胶卷中心转：手指划过的弧度就是倾斜的变化 */
+              var curAngle = Math.atan2(p.y - drag.cy, p.x - drag.cx);
+              strip.rot = clampRot(drag.origRot + angleDeltaDeg(drag.startAngle, curAngle));
+            } else {
+              /* 按在正中间附近时角度不稳，改成左右拖着转 */
+              strip.rot = clampRot(drag.origRot + dx * 0.06);
+            }
+            syncStripRot();
+            showAngle(strip.rot);
+            render();
+          } else if (drag.moved > 6 && drag.mode === "scale") {
+            var tScale = currentStrips()[drag.strip];
+            if (drag.startDist > 90) {
+              /* 离胶卷中心越远越大、越近越小：手指到中心的距离比例就是缩放比例 */
+              var curDist = Math.hypot(p.x - drag.cx, p.y - drag.cy);
+              tScale.scale = clampScale(drag.origScale * curDist / drag.startDist);
+            } else {
+              /* 按在正中间附近时改成上下拖：往上拉放大、往下推缩小 */
+              tScale.scale = clampScale(drag.origScale * Math.exp(-dy / 260));
+            }
+            syncStripScale();
+            showScale(tScale.scale);
+            render();
+          } else if (drag.moved > 6 && drag.mode === "strip") {
+            var t = currentStrips()[drag.strip];
+            t.x = Math.min(38, Math.max(-38, drag.origX + dx / canvas.width * 100));
+            t.y = Math.min(30, Math.max(-30, drag.origY + dy / canvas.height * 100));
+            syncStripX(); syncStripY();
+            render();
+          } else if (drag.moved > 6) {
             var rect = frameRectFor(drag.id);
             var slot = state.slots[drag.id];
             slot.x = Math.min(50, Math.max(-50, drag.origX + dx / rect.w * 100));
@@ -1225,30 +1607,152 @@
         });
         function endPointer(e) {
           var wasDrag = drag;
+          var wasPinch = !!pinch;
           pointers.delete(e.pointerId);
           if (pointers.size < 2) pinch = null;
+          if (pointers.size === 1 && drag) {
+            /* 双指松开一根：以剩下那根手指的位置重新锚定，
+               免得胶卷/照片突然跳一下 */
+            var rest = Array.from(pointers.values())[0];
+            drag.startX = rest.x;
+            drag.startY = rest.y;
+            drag.moved = 999;
+            if (drag.strip >= 0 && state.template !== "duo") {
+              var geom = layout().strips[drag.strip];
+              drag.cx = geom.cx; drag.cy = geom.cy;
+              drag.startAngle = Math.atan2(rest.y - geom.cy, rest.x - geom.cx);
+              drag.startDist = Math.hypot(rest.x - geom.cx, rest.y - geom.cy);
+              drag.origRot = currentStrips()[drag.strip].rot;
+              drag.origScale = currentStrips()[drag.strip].scale || 1;
+              drag.origX = drag.mode === "strip"
+                ? currentStrips()[drag.strip].x : state.slots[drag.id].x;
+              drag.origY = drag.mode === "strip"
+                ? currentStrips()[drag.strip].y : state.slots[drag.id].y;
+            } else {
+              drag.origX = state.slots[drag.id].x;
+              drag.origY = state.slots[drag.id].y;
+            }
+          }
           if (pointers.size === 0) {
             drag = null;
-            if (wasDrag && wasDrag.moved <= 6 && Date.now() - wasDrag.t < 600) {
-              openSinglePicker(wasDrag.id);
+            if (wasDrag && (wasDrag.mode === "rotate" || wasDrag.mode === "scale" || wasPinch)) hideAngleSoon();
+            if (wasDrag && wasDrag.tapId && wasDrag.moved <= 6 && Date.now() - wasDrag.t < 600) {
+              openSinglePicker(wasDrag.tapId);
             }
           }
         }
         canvas.addEventListener("pointerup", endPointer);
         canvas.addEventListener("pointercancel", function (e) {
           pointers.delete(e.pointerId);
-          if (pointers.size === 0) { drag = null; pinch = null; }
+          if (pointers.size === 0) { drag = null; pinch = null; hideAngleSoon(); }
         });
         canvas.addEventListener("wheel", function (e) {
           e.preventDefault();
           var p = toCanvasCoords(e);
-          var id = hitSlot(p.x, p.y);
+          var info = hitInfo(p.x, p.y);
+          var id = info.id || stripIds(info.strip)[1];
           selectSlot(id);
+          if (info.strip >= 0) {
+            state.stripSel = info.strip;
+            syncStripChips();
+            syncStripSliders();
+          }
+          if (state.template !== "duo" && state.dragMode !== "photo" && info.strip >= 0) {
+            var tWheel = currentStrips()[info.strip];
+            tWheel.scale = clampScale((tWheel.scale || 1) * (e.deltaY < 0 ? 1.06 : 0.94));
+            syncStripScale();
+            showScale(tWheel.scale);
+            hideAngleSoon();
+            render();
+            return;
+          }
           var slot = state.slots[id];
           slot.zoom = Math.min(3, Math.max(1, slot.zoom * (e.deltaY < 0 ? 1.06 : 0.94)));
           syncZoom();
           render();
         }, { passive: false });
+
+        /* ---------- 背景样子 / 胶卷条数 / 拖动方式 ---------- */
+        function syncBgModeUI() {
+          document.getElementById("bgFull").classList.toggle("on", state.bgMode === "full");
+          document.getElementById("bgHalf").classList.toggle("on", state.bgMode === "half");
+          document.getElementById("halfBgControls").hidden = state.bgMode !== "half";
+        }
+        function syncStripCountUI() {
+          document.getElementById("stripOne").classList.toggle("on", state.stripCount === 1);
+          document.getElementById("stripTwo").classList.toggle("on", state.stripCount === 2);
+          document.getElementById("stripChips").hidden = state.stripCount !== 2;
+        }
+        function syncDragModeUI() {
+          document.getElementById("dragStrip").classList.toggle("on", state.dragMode === "strip");
+          document.getElementById("dragRotate").classList.toggle("on", state.dragMode === "rotate");
+          document.getElementById("dragScale").classList.toggle("on", state.dragMode === "scale");
+          document.getElementById("dragPhoto").classList.toggle("on", state.dragMode === "photo");
+          document.getElementById("stageHint").textContent =
+            state.template === "duo"
+              ? "点照片换图 · 拖动挪位置 · 双指捏合缩放"
+              : state.dragMode === "strip"
+                ? "点照片换图 · 按住胶卷拖动挪位置 · 双指捏合缩放、拧动倾斜胶卷"
+                : state.dragMode === "rotate"
+                  ? "按住胶卷绕着转，倾斜到喜欢的角度 · 双指捏合也能缩放胶卷"
+                  : state.dragMode === "scale"
+                    ? "按住胶卷往外拉放大、往里推缩小 · 快到原大小会自动吸住"
+                    : "点照片换图 · 拖动调整照片在框里的位置 · 双指捏合缩放照片";
+        }
+        function syncStripChips() {
+          document.getElementById("stripChip0").classList.toggle("on", state.stripSel === 0);
+          document.getElementById("stripChip1").classList.toggle("on", state.stripSel === 1);
+        }
+        function setBgMode(m) {
+          if (state.bgMode === m) return;
+          state.bgMode = m;
+          syncBgModeUI();
+          render();
+          toast(m === "full"
+            ? "全景背景啦，拖动背景可以挪全景的位置"
+            : "半幅清晰啦，中间清晰、上下模糊");
+        }
+        function setStripCount(n) {
+          if (state.stripCount === n) return;
+          state.stripCount = n;
+          state.stripSel = 0;
+          if (n === 1 && /2$/.test(state.selected)) state.selected = "mid";
+          buildSlotUI();
+          refreshThumbs();
+          selectSlot(state.selected);
+          syncStripCountUI();
+          syncStripChips();
+          syncStripSliders();
+          updatePickText();
+          render();
+          toast(n === 2
+            ? "两条胶卷啦，已经倾斜叠好，每条都能单独拖、单独转、单独缩放"
+            : "回到一条胶卷啦");
+        }
+        document.getElementById("bgFull").addEventListener("click", function () { setBgMode("full"); });
+        document.getElementById("bgHalf").addEventListener("click", function () { setBgMode("half"); });
+        document.getElementById("stripOne").addEventListener("click", function () { setStripCount(1); });
+        document.getElementById("stripTwo").addEventListener("click", function () { setStripCount(2); });
+        document.getElementById("dragStrip").addEventListener("click", function () {
+          state.dragMode = "strip"; syncDragModeUI();
+        });
+        document.getElementById("dragRotate").addEventListener("click", function () {
+          state.dragMode = "rotate"; syncDragModeUI();
+          toast("按住胶卷绕着转就行，双指拧一拧也可以，捏合还能缩放");
+        });
+        document.getElementById("dragScale").addEventListener("click", function () {
+          state.dragMode = "scale"; syncDragModeUI();
+          toast("按住胶卷往外拉放大、往里推缩小，双指捏合也可以");
+        });
+        document.getElementById("dragPhoto").addEventListener("click", function () {
+          state.dragMode = "photo"; syncDragModeUI();
+        });
+        document.getElementById("stripChip0").addEventListener("click", function () {
+          selectSlot("mid");
+        });
+        document.getElementById("stripChip1").addEventListener("click", function () {
+          selectSlot("mid2");
+        });
 
         /* ---------- 比例 ---------- */
         var ratio45Btn = document.getElementById("ratio45");
@@ -1301,6 +1805,10 @@
             state.duo.gap = DUO_DEFAULTS.gap;
             state.duo.y = DUO_DEFAULTS.y;
           } else {
+            state.singleStrip = { x: 0, y: 0, rot: 0, scale: 1 };
+            state.doubleStrips = [{ x: -16, y: 3, rot: 8, scale: 1 }, { x: 16, y: -3, rot: 8, scale: 1 }];
+            state.stripSel = 0;
+            syncStripChips();
             state.filmW = DEFAULTS.filmW;
             state.filmA = DEFAULTS.filmA;
             state.blur = DEFAULTS.blur;
@@ -1573,17 +2081,15 @@
           document.getElementById("duoCard").hidden = !duo;
           document.getElementById("introText").innerHTML = duo
             ? "一张大背景铺满画面，上面再叠上下两张照片。<br />照片只在你的浏览器里处理，不会上传到任何服务器。"
-            : "选三张照片，拼成一条半透明胶卷的样子。<br />照片只在你的浏览器里处理，不会上传到任何服务器。";
-          document.getElementById("pickSub").textContent = duo
-            ? "一次选 3 张自动填好：第 1 张作背景，第 2 张放上面，第 3 张放下面。也可以在下面一张一张换。"
-            : "一次选 3 张自动填进胶卷，背景会用中间那张；选 4 张的话第 4 张作背景。也可以在下面一张一张换。";
-          document.getElementById("pickMulti").textContent = duo ? "一次选 3 张照片" : "一次选 3–4 张照片";
+            : "背景可以全景铺满，也可以半幅清晰；胶卷能拖着走、倾斜、放大缩小，还能加第二条叠放。<br />照片只在你的浏览器里处理，不会上传到任何服务器。";
+          updatePickText();
           canvas.setAttribute("aria-label", duo
             ? "双图叠放成图预览，点照片可换图，拖动可调整位置"
             : "成图预览，点照片可换图，拖动可调整位置");
           buildSlotUI();
           refreshThumbs();
           selectSlot(selByTemplate[t]);
+          syncDragModeUI();
           syncAllSliders();
           render();
         }
@@ -1592,6 +2098,11 @@
 
         /* ---------- 初始化 ---------- */
         updateSaveUI();
+        syncBgModeUI();
+        syncStripCountUI();
+        syncDragModeUI();
+        syncStripChips();
+        updatePickText();
         refreshThumbs();
         selectSlot("mid");
         syncAllSliders();
