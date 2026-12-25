@@ -821,8 +821,8 @@
           var clear = { x: 0, y: clearCy - clearHpx / 2, w: W, h: clearHpx };
           var baseFw = W * state.filmW / 100;
           var baseStripH = state.stripCount === 2
-            ? H * (state.ratio === "4:5" ? 0.78 : 0.66)
-            : H * (state.ratio === "4:5" ? 0.905 : 0.845);
+            ? H * (state.ratio === "4:5" ? 0.78 : 0.52)
+            : H * (state.ratio === "4:5" ? 0.905 : 0.56);
           var strips = currentStrips().map(function (t, idx) {
             /* 每条胶卷独立缩放：宽高一起变，照片框跟着等比放大缩小 */
             var sc = t.scale || 1;
